@@ -66,6 +66,13 @@
 		$trading_open = timestamp <= $event_date - $quiet_period OR timestamp >= $end_of_waiting_period;
 
 		$network_fee = ($reserve_asset == 'base') ? 10000 : 0;
+
+		// a buy by type and a liquidity addition must issue at least this many tokens,
+		// so that rounding the amount down loses at most ~0.2% of the payment (the loss is below the price of 1 token).
+		// A trade by explicit amounts must leave the supply of each outcome either 0 or at least this many tokens,
+		// so that the supply cannot be drained to dust, which would make the price of 1 token arbitrarily high.
+		$min_issued_amount = 1000;
+		$is_valid_supply = ($supply) => $supply == 0 OR $supply >= $min_issued_amount;
 		
 		$reserve = var['reserve'] OTHERWISE 0;
 		$reserve_amount = trigger.output[[asset=$reserve_asset]];
@@ -176,6 +183,11 @@
 							return;
 						}
 
+						if ($res.amount < $min_issued_amount) {
+							$error = "too few tokens issued: " || $res.amount || ", minimum is " || $min_issued_amount;
+							return;
+						}
+
 					} else {
 						$yes_amount = trigger.data.yes_amount OTHERWISE -trigger.output[[asset=$yes_asset]];
 						$no_amount = trigger.data.no_amount OTHERWISE -trigger.output[[asset=$no_asset]];
@@ -194,6 +206,8 @@
 							bounce("both no_amount param and amount");
 						if ($allow_draw AND trigger.data.draw_amount AND trigger.output[[asset=$draw_asset]] > 0)
 							bounce("both draw_amount param and amount");
+
+						require($is_valid_supply($supplies.yes + $yes_amount) AND $is_valid_supply($supplies.no + $no_amount) AND $is_valid_supply($supplies.draw + $draw_amount), "the supply of each outcome must be 0 or at least " || $min_issued_amount);
 
 						$res = $lib_aa#11.$get_exchange_result(this_address, $yes_amount, $no_amount, $draw_amount);	
 						$payout = floor($res.gross_payout + $reserve_amount - $res.reserve_needed - $res.fee - $network_fee);
@@ -337,6 +351,9 @@
 							$no_amount = floor($gross_reserve_delta * sqrt($no_amount_ratio));
 							$draw_amount = $allow_draw ? floor($gross_reserve_delta * sqrt($draw_amount_ratio)) : 0;
 
+							// keep the invariant that the supply of each outcome is either 0 or at least $min_issued_amount
+							require($is_valid_supply($yes_amount) AND $is_valid_supply($no_amount) AND $is_valid_supply($draw_amount), "the supply of each outcome must be 0 or at least " || $min_issued_amount);
+
 						} else {
 							$ratio = ($gross_reserve_delta + $reserve) / $reserve;
 
@@ -344,6 +361,9 @@
 							$no_amount = floor($ratio * $supplies.no - $supplies.no);
 							$draw_amount = floor($ratio * $supplies.draw - $supplies.draw);
 						}
+
+						// the loss from rounding is below the price of 1 token of each outcome, it is small relative to the added amount if the largest issued amount is large enough
+						require(max($yes_amount, $no_amount, $draw_amount) >= $min_issued_amount, "too few tokens issued: " || max($yes_amount, $no_amount, $draw_amount) || ", minimum is " || $min_issued_amount);
 					} else {
 						$hasError = true;
 					}

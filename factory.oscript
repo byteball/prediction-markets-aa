@@ -1,8 +1,8 @@
 {
 	doc_url: "https://prophet.ooo/prediction-factory.json",
 	init: `{
-		$prediction_base_aa = '22F6NK23KCPXHGURKFHLTQ5XXCTYEMC3';
-		$prediction_tokenless_base_aa = 'GVIKYO4EFMSAP7LBBUAZRUFDVGCDP4ZA';
+		$prediction_base_aa = 'NOIQWMRMHAYQVPXQGE6KAYCSROFSNUDS';
+		$prediction_tokenless_base_aa = 'R2A5PAANFQK2A32YHIYXXE4AF744DRJI';
 	}`,
 	messages: {
 		cases: [
